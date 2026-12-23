@@ -1,0 +1,230 @@
+name: APK yigish
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Loyihani yaratish
+        run: |
+          mkdir -p app/src/main/java/uz/yordamchim app/src/main/assets
+
+          cat > settings.gradle <<'EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          include ':app'
+          EOF
+
+          cat > app/build.gradle <<'EOF'
+          plugins { id 'com.android.application' version '8.5.2' }
+          android {
+              namespace 'uz.yordamchim'
+              compileSdk 34
+              defaultConfig {
+                  applicationId 'uz.yordamchim'
+                  minSdk 23
+                  targetSdk 34
+                  versionCode 1
+                  versionName '1.0'
+              }
+          }
+          EOF
+
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <application android:label="Yordamchim" android:theme="@android:style/Theme.Black.NoTitleBar">
+                  <activity android:name=".MainActivity" android:exported="true"
+                      android:windowSoftInputMode="adjustResize">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN"/>
+                          <category android:name="android.intent.category.LAUNCHER"/>
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat > app/src/main/java/uz/yordamchim/MainActivity.java <<'EOF'
+          package uz.yordamchim;
+
+          import android.app.Activity;
+          import android.app.DownloadManager;
+          import android.content.Intent;
+          import android.net.Uri;
+          import android.os.Bundle;
+          import android.webkit.JavascriptInterface;
+          import android.webkit.WebView;
+          import android.speech.RecognizerIntent;
+          import java.util.ArrayList;
+          import org.json.JSONObject;
+
+          public class MainActivity extends Activity {
+              private WebView w;
+
+              @Override
+              protected void onCreate(Bundle b) {
+                  super.onCreate(b);
+                  w = new WebView(this);
+                  w.getSettings().setJavaScriptEnabled(true);
+                  w.getSettings().setDomStorageEnabled(true);
+                  w.addJavascriptInterface(this, "A");
+                  w.loadUrl("file:///android_asset/index.html");
+                  setContentView(w);
+              }
+
+              @JavascriptInterface
+              public void listen() {
+                  runOnUiThread(() -> {
+                      Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                      i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                      i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "uz-UZ");
+                      i.putExtra(RecognizerIntent.EXTRA_PROMPT, "Gapiring...");
+                      try {
+                          startActivityForResult(i, 1);
+                      } catch (Exception e) {
+                          w.evaluateJavascript("say('Telefonda ovozni tanish xizmati topilmadi.')", null);
+                      }
+                  });
+              }
+
+              @Override
+              protected void onActivityResult(int req, int res, Intent data) {
+                  if (req != 1 || res != RESULT_OK || data == null) return;
+                  ArrayList<String> list = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+                  if (list != null && !list.isEmpty()) {
+                      w.evaluateJavascript("doIt(" + JSONObject.quote(list.get(0)) + ")", null);
+                  }
+              }
+
+              private boolean go(Intent i) {
+                  try {
+                      i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                      startActivity(i);
+                      return true;
+                  } catch (Exception e) {
+                      return false;
+                  }
+              }
+
+              private boolean view(String url) {
+                  return go(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+              }
+
+              @JavascriptInterface
+              public boolean open(String name) {
+                  switch (name) {
+                      case "kalkulyator":
+                          return go(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_CALCULATOR));
+                      case "youtube": return view("https://www.youtube.com");
+                      case "telegram": return view("tg://resolve") || view("https://t.me");
+                      case "brauzer": return view("https://www.google.com");
+                      case "hujjatlar": return go(new Intent(DownloadManager.ACTION_VIEW_DOWNLOADS));
+                      default: return false;
+                  }
+              }
+
+              @JavascriptInterface
+              public void search(String q) {
+                  view("https://www.google.com/search?q=" + Uri.encode(q));
+              }
+
+              @JavascriptInterface
+              public void exit() {
+                  finish();
+              }
+          }
+          EOF
+
+          cat > app/src/main/assets/index.html <<'EOF'
+          <!DOCTYPE html>
+          <html><head><meta charset="utf-8">
+          <meta name="viewport" content="width=device-width,initial-scale=1">
+          <style>
+          :root{--a:#29C5FF;--bg:#070B1C;--p:#111936}
+          *{box-sizing:border-box}
+          body{margin:0;height:100vh;display:flex;flex-direction:column;padding:12px;background:var(--bg);color:#fff;font-family:sans-serif}
+          h1{margin:0;text-align:center;font-size:20px;color:var(--a)}
+          .face{width:110px;height:80px;margin:8px auto;border:4px solid var(--a);border-radius:40px;background:#050814;text-align:center;padding-top:16px}
+          .face i{display:inline-block;width:16px;height:20px;margin:0 10px;border-radius:50%;background:var(--a)}
+          .face b{display:block;width:34px;height:10px;margin:6px auto;border-bottom:3px solid var(--a);border-radius:50%}
+          #menu{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+          button,input,textarea,#log{background:var(--p);color:#fff;border:1px solid var(--a);border-radius:10px;font-size:15px;padding:9px}
+          #log,textarea{flex:1;min-height:60px;margin:8px 0;overflow:auto;white-space:pre-wrap;font-family:monospace}
+          .row{display:flex;gap:8px}
+          input{flex:1;min-width:0}
+          </style></head><body>
+          <h1>YORDAMCHIM</h1>
+          <div class="face"><i></i><i></i><b></b></div>
+          <div id="menu"></div>
+          <button id="mic" style="margin-top:6px;font-size:18px">🎤 Gapiring</button>
+          <div id="log">Salom! Nimada yordam beray?</div>
+          <textarea id="note" hidden placeholder="Bloknot (o'zi saqlanadi)"></textarea>
+          <div class="row"><input id="box" placeholder="Buyruq yozing"><button id="send">Yuborish</button></div>
+          <script>
+          var $ = function (id) { return document.getElementById(id); };
+          function theme(a, bg, p) {
+            var s = document.documentElement.style;
+            s.setProperty('--a', a); s.setProperty('--bg', bg); s.setProperty('--p', p);
+          }
+          function open_(n, ok) { return A.open(n) ? ok : 'Bu ilova topilmadi.'; }
+          function two(n) { return (n < 10 ? '0' : '') + n; }
+          function run(text) {
+            var c = text.toLowerCase().replace(/['`\u2018\u2019\u02BB\u02BC]/g, '');
+            var d = new Date();
+            if (/kompyuterni ochir|bekor|qulfla/.test(c)) return 'Telefonda bu buyruq ishlamaydi.';
+            if (/haker/.test(c)) { theme('#00FF66', '#000000', '#04140A'); return 'Haker rejimi yoqildi.'; }
+            if (/robot/.test(c)) { theme('#29C5FF', '#070B1C', '#111936'); return 'Robot rejimi yoqildi.'; }
+            if (/telegram/.test(c)) return open_('telegram', 'Telegram ochilyapti.');
+            if (/soat/.test(c)) return 'Hozir soat ' + two(d.getHours()) + ':' + two(d.getMinutes()) + '.';
+            if (/sana|bugun/.test(c)) return 'Bugun ' + two(d.getDate()) + '.' + two(d.getMonth() + 1) + '.' + d.getFullYear() + '.';
+            if (/kalkulyator/.test(c)) return open_('kalkulyator', 'Kalkulyator ochildi.');
+            if (/bloknot/.test(c)) {
+              $('note').hidden = !$('note').hidden;
+              $('log').hidden = !$('note').hidden;
+              return $('note').hidden ? 'Bloknot yopildi.' : 'Bloknot ochildi.';
+            }
+            if (/youtube/.test(c)) return open_('youtube', 'YouTube ochildi.');
+            if (/brauzer|google/.test(c)) return open_('brauzer', 'Brauzer ochildi.');
+            if (/hujjat/.test(c)) return open_('hujjatlar', 'Hujjatlar ochildi.');
+            if (/^salom/.test(c)) return 'Salom! Nima qilay?';
+            A.search(text);
+            return "Buni hali bilmayman, Google'dan qidirdim.";
+          }
+          function say(m) {
+            $('log').textContent += '\n\n' + m;
+            $('log').scrollTop = $('log').scrollHeight;
+          }
+          function doIt(t) {
+            if (/^chiqish\.?$/i.test(t)) { A.exit(); return; }
+            say('> ' + t);
+            say(run(t));
+          }
+          $('mic').onclick = function () { A.listen(); };
+          'soat sana kalkulyator bloknot youtube telegram brauzer hujjatlar haker robot chiqish'.split(' ').forEach(function (n) {
+            var b = document.createElement('button');
+            b.textContent = n;
+            b.onclick = function () { doIt(n); };
+            $('menu').appendChild(b);
+          });
+          $('send').onclick = function () {
+            var t = $('box').value.trim();
+            if (t) { $('box').value = ''; doIt(t); }
+          };
+          $('box').onkeydown = function (e) { if (e.key === 'Enter') $('send').onclick(); };
+          $('note').value = localStorage.getItem('note') || '';
+          $('note').oninput = function () { localStorage.setItem('note', $('note').value); };
+          </script>
+          </body></html>
+          EOF
+      - name: APK yigish
+        run: gradle :app:assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Yordamchim-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
