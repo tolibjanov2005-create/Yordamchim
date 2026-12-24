@@ -27,7 +27,7 @@ jobs:
               namespace 'uz.yordamchim'
               compileSdk 34
               defaultConfig {
-                  applicationId 'uz.yordamchim'
+                  applicationId 'uz.yordamchim2'
                   minSdk 23
                   targetSdk 34
                   versionCode 2
